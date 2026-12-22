@@ -334,7 +334,7 @@ public class SightEventService extends ServiceSuperclass {
     ticketPoolDefService.getAvailable(sightEventIds, null, null).forEach(tpd -> {
       if (tpd.getIsCyclic()) {
         result.add(tpd.getSightEvent().getId());
-      } else {
+      } else if (!tpd.getTicketPools().isEmpty()) {
         notCyclicTPDs.add(tpd);
       }
     });
