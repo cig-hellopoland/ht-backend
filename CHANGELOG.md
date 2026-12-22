@@ -6,6 +6,11 @@ w tym pliku. Zmiany przygotowywane do następnego wydania zapisujemy w sekcji
 
 ## Unreleased
 
+## 2.0.20.5 — 2026-12-22
+
+- Brak dodatkowego PDF partnera nie zatrzymuje wysyłki biletu z kodem QR. Pierwsza wysyłka i kopie dołączają pozostałe dostępne pliki.
+- Dodałem testy złożenia i odczytu wiadomości z brakującymi załącznikami oraz z oryginalną nazwą pliku.
+
 ## 2.0.20.4 — 2026-09-02
 
 ### Zmieniono

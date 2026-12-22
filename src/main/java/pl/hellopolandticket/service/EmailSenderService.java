@@ -24,7 +24,9 @@ import jakarta.mail.util.ByteArrayDataSource;
 import java.io.*;
 import java.lang.System.Logger.Level;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Paths;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -259,14 +261,7 @@ public class EmailSenderService extends ServiceSuperclass {
       emailContent
           .addBodyPart(createTicketQrCodeAttachment(tickets.get(i).qrCode, ticketCIDs.get(i)));
     }
-      if (sightEventPdfAttachments != null) {
-          for (var e : sightEventPdfAttachments.entrySet()) {
-              String pdfPath = e.getKey();
-              String originalName = e.getValue();
-              emailContent.addBodyPart(attachFile(pdfPath, originalName)); // <-- używa Twojej metody
-          }
-      }
-
+    addOptionalPdfs(emailContent, sightEventPdfAttachments);
     return emailContent;
   }
 
@@ -345,40 +340,33 @@ public class EmailSenderService extends ServiceSuperclass {
     return imagePart;
   }
 
-     private MimeBodyPart attachFile(String filePath, String preferredName)
-            throws MessagingException, IOException {
-
-        MimeBodyPart attachmentPart = new MimeBodyPart();
-        attachmentPart.attachFile(filePath);
-
-        // fallback: hashowy filename z dysku
-        String fallback = Paths.get(filePath).getFileName().toString();
-
-        // wybierz nazwę: originalName jeśli jest, inaczej fallback
-        String name = (preferredName != null && !preferredName.isBlank()) ? preferredName : fallback;
-
-        // minimalna higiena nazwy (żeby nie rozwalić nagłówków)
+  void addOptionalPdfs(Multipart content, Map<String, String> files) throws MessagingException {
+    if (files == null) return;
+    for (var entry : files.entrySet()) {
+      String path = entry.getKey();
+      try {
+        if (path == null || path.isBlank()) throw new IOException("Empty path");
+        Path file = Path.of(path);
+        if (!Files.isRegularFile(file)) throw new FileNotFoundException();
+        // attachFile reads lazily at SMTP time. Take a snapshot before modifying the message.
+        byte[] pdf = Files.readAllBytes(file);
+        if (pdf.length == 0) throw new EOFException();
+        String name = entry.getValue();
+        if (StringUtils.isBlank(name)) name = file.getFileName().toString();
         name = name.replaceAll("[\\r\\n\\\\/]", "_");
-
-        // jeśli preferredName nie ma rozszerzenia, a plik na dysku ma, to dopnij rozszerzenie
-        String ext = "";
-        int dot = fallback.lastIndexOf('.');
-        if (dot > 0 && dot < fallback.length() - 1) ext = fallback.substring(dot); // ".pdf"
-        if (!ext.isBlank() && !name.toLowerCase().endsWith(ext.toLowerCase())) {
-            name = name + ext;
-        }
-
-        // finalna nazwa w mailu
-        String finalName = name;
-
-        // poprawne kodowanie nazwy w nagłówku maila
-        attachmentPart.setFileName(MimeUtility.encodeText(finalName, StandardCharsets.UTF_8.name(), null));
-        return attachmentPart;
+        if (!name.toLowerCase(Locale.ROOT).endsWith(".pdf")) name += ".pdf";
+        var part = new MimeBodyPart();
+        part.setDataHandler(new DataHandler(new ByteArrayDataSource(pdf, "application/pdf")));
+        part.setDisposition(Part.ATTACHMENT);
+        part.setFileName(MimeUtility.encodeText(name, StandardCharsets.UTF_8.name(), null));
+        content.addBodyPart(part);
+      } catch (IOException | InvalidPathException | SecurityException ex) {
+        String id = path != null && path.matches(".*/[0-9a-fx-]{36}\\.pdf")
+            ? path.substring(path.lastIndexOf('/') + 1) : "unknown";
+        logger.log(Level.WARNING, "Skipping optional ticket PDF: " + id + " (" + ex.getClass().getSimpleName() + ")");
+      }
     }
-
-    private MimeBodyPart attachFile(String filePath) throws MessagingException, IOException {
-        return attachFile(filePath, null);
-    }
+  }
 
   private String makeDateHuman(Date date, boolean wholeDay) {
     LocalDateTime ldt = date.toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime();

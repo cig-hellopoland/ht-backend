@@ -28,10 +28,6 @@ public class BookingMarkedAsBoughtEvent implements Serializable {
     private String hash;
     private String currency;
 
-    // TO MUSI BYĆ (żeby działały obecne wywołania i EmailSenderService)
-    private Set<String> sightEventPdfAttachmentsPaths;
-
-    // opcjonalnie, jeśli chcesz dalej rozwijać mapę (może być, ale nie przeszkadza)
     private Map<String, String> sightEventPdfAttachments;
 
     private String replyToEmail;

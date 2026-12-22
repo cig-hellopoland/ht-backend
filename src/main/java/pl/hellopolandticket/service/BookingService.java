@@ -270,43 +270,20 @@ public class BookingService extends ServiceSuperclass {
     }
   }
 
-    private Set<String> getDistinctPdfsForTickets(List<Ticket> tickets) {
-        return tickets.stream()
-                .map(Ticket::getTicketPool)
-                .map(TicketPool::getTicketPoolDefinition)
-                .map(TicketPoolDefinition::getSightEvent)
-                .filter(se -> se.getPdfAttachmentsPaths() != null && !se.getPdfAttachmentsPaths().isEmpty())
-                .flatMap(se -> se.getPdfAttachmentsPaths().stream())
-                .map(PdfAttachment::getPath)
-                .distinct()
-                .collect(Collectors.toSet());
+  private Map<String, String> getDistinctPdfAttachmentMapForTickets(List<Ticket> tickets) {
+    Map<String, String> files = new LinkedHashMap<>();
+    for (Ticket ticket : tickets) {
+      var event = ticket.getTicketPool().getTicketPoolDefinition().getSightEvent();
+      if (event.getPdfAttachmentsPaths() == null) continue;
+      for (PdfAttachment pdf : event.getPdfAttachmentsPaths()) {
+        // Original names are optional in older offers. The mailer can use the stored filename.
+        if (pdf != null) files.putIfAbsent(pdf.getPath(), pdf.getOriginalName());
+      }
     }
+    return files;
+  }
 
-    private Set<PdfAttachment> getDistinctPdfAttachmentsForTickets(List<Ticket> tickets) {
-        return tickets.stream()
-                .map(Ticket::getTicketPool)
-                .map(TicketPool::getTicketPoolDefinition)
-                .map(TicketPoolDefinition::getSightEvent)
-                .filter(se -> se.getPdfAttachmentsPaths() != null && !se.getPdfAttachmentsPaths().isEmpty())
-                .flatMap(se -> se.getPdfAttachmentsPaths().stream())
-                .distinct()
-                .collect(Collectors.toSet());
-    }
-    private Map<String, String> getDistinctPdfAttachmentMapForTickets(List<Ticket> tickets) {
-        return tickets.stream()
-                .map(Ticket::getTicketPool)
-                .map(TicketPool::getTicketPoolDefinition)
-                .map(TicketPoolDefinition::getSightEvent)
-                .filter(se -> se.getPdfAttachmentsPaths() != null && !se.getPdfAttachmentsPaths().isEmpty())
-                .flatMap(se -> se.getPdfAttachmentsPaths().stream())
-                .collect(Collectors.toMap(
-                        PdfAttachment::getPath,
-                        a -> a.getOriginalName(),          // może być null
-                        (a, b) -> a                        // gdy duplikat path, zostaw pierwsze
-                ));
-    }
-
-    @RolesAllowed({ROLE_EXTERNAL_USER, ROLE_ADMIN})
+  @RolesAllowed({ROLE_EXTERNAL_USER, ROLE_ADMIN})
   public EmailSendingReportDTO sendTicketCopy(String serialNumber) {
     var booking = bookingDao.findBySerialNumber(serialNumber);
     return sendTicketCopy(booking, booking.getCustomerEmail());
@@ -358,7 +335,7 @@ public class BookingService extends ServiceSuperclass {
                 .map(ticket -> ofTicketWithQrCode(ticket,
                     ticket.encodeSerialNumberAsQrCode(qrCodeWidth, qrCodeHeight)))
                 .collect(toList()))
-            .sightEventPdfAttachmentsPaths(getDistinctPdfsForTickets(entry.getValue()))
+            .sightEventPdfAttachments(getDistinctPdfAttachmentMapForTickets(entry.getValue()))
             .replyToEmail(booking.getCustomerEmail())
             .build()
         );
@@ -378,7 +355,7 @@ public class BookingService extends ServiceSuperclass {
                 .map(ticket -> ofTicketWithQrCode(ticket,
                     ticket.encodeSerialNumberAsQrCode(qrCodeWidth, qrCodeHeight)))
                 .collect(toList()))
-            .sightEventPdfAttachmentsPaths(getDistinctPdfsForTickets(tickets))
+            .sightEventPdfAttachments(getDistinctPdfAttachmentMapForTickets(tickets))
             .build()
         );
         return ModelObjectsToDTOConverter.ofEmailSendingReport(report);
@@ -406,7 +383,7 @@ public class BookingService extends ServiceSuperclass {
                 .map(ticket -> ofTicketWithQrCode(ticket,
                     ticket.encodeSerialNumberAsQrCode(qrCodeWidth, qrCodeHeight)))
                 .collect(toList()))
-            .sightEventPdfAttachmentsPaths(getDistinctPdfsForTickets(tickets))
+            .sightEventPdfAttachments(getDistinctPdfAttachmentMapForTickets(tickets))
             .build()
         );
         return ModelObjectsToDTOConverter.ofEmailSendingReport(report);
